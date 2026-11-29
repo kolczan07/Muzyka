@@ -19,6 +19,10 @@ object Prefs {
     fun playerSkin(c: Context): String = sp(c).getString("player_skin", "classic") ?: "classic"
     fun setPlayerSkin(c: Context, v: String) { sp(c).edit().putString("player_skin", v).apply() }
 
+    /** Autoodtwarzanie podobnych utworów w YT Music po końcu kolejki. */
+    fun autoplay(c: Context): Boolean = sp(c).getBoolean("yt_autoplay", true)
+    fun setAutoplay(c: Context, v: Boolean) { sp(c).edit().putBoolean("yt_autoplay", v).apply() }
+
     fun favorites(c: Context): List<Station> = try {
         val a = JSONArray(sp(c).getString("fav", "[]"))
         (0 until a.length()).map { a.getJSONObject(it) }
