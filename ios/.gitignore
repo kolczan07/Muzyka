@@ -1,0 +1,4 @@
+*.xcodeproj
+Muzyka/Info.plist
+build/
+DerivedData/

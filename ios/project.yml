@@ -1,0 +1,58 @@
+name: Muzyka
+options:
+  bundleIdPrefix: pl.mdinstal
+  deploymentTarget: { iOS: "16.0" }
+  createIntermediateGroups: true
+packages:
+  # Strumienie audio z YouTube. Gdy YouTube coś zmieni i utwory przestaną grać, podbij revision do najnowszej.
+  YouTubeKit:
+    url: https://github.com/alexeichhorn/YouTubeKit
+    revision: 90a6270e62b6db94340e7bd4b09d1280e6ea8073
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  Muzyka:
+    type: application
+    platform: iOS
+    sources: [Muzyka]
+    dependencies:
+      - package: YouTubeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pl.mdinstal.muzyka
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Muzyka/Info.plist
+      properties:
+        CFBundleDisplayName: Muzyka
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: pl
+        UILaunchScreen: { UIColorName: LaunchBackground }
+        UIBackgroundModes: [audio]
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # część stacji radiowych nadaje tylko po http
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+  MuzykaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [MuzykaTests]
+    dependencies:
+      - target: Muzyka
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Muzyka:
+    build: { targets: { Muzyka: all, MuzykaTests: [test] } }
+    test: { targets: [MuzykaTests] }
