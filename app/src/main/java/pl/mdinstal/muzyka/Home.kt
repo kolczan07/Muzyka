@@ -80,7 +80,7 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
         ) { onOpen(Screen.Radio) }
         Spacer(Modifier.height(14.dp))
         BigTile(
-            "YT Music", "Szukaj, playlisty, bez reklam", Icons.Filled.PlayArrow,
+            "YT Music", "YouTube i SoundCloud, playlisty", Icons.Filled.PlayArrow,
             listOf(MusicPink, MusicOrange)
         ) { onOpen(Screen.YtMusic) }
         Spacer(Modifier.weight(1f))
@@ -114,7 +114,7 @@ fun AboutScreen(onBack: () -> Unit) {
             AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Muzyka", fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
-                    SubText("Wersja ${appVersionName(ctx)} • Radio i YouTube Music bez reklam")
+                    SubText("Wersja ${appVersionName(ctx)} • Radio, YouTube Music i SoundCloud")
                 }
             }
             UpdateCard()

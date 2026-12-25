@@ -1,6 +1,6 @@
 # Muzyka
 
-Osobna aplikacja Android z samą muzyką: **Radio** (stacje internetowe, ulubione) i **YT Music** (wyszukiwarka, własne playlisty, historia, crossfade, bez reklam przez NewPipeExtractor).
+Osobna aplikacja Android z samą muzyką: **Radio** (stacje internetowe, ulubione) i **YT Music** (wyszukiwarka, własne playlisty, historia, crossfade, bez reklam przez NewPipeExtractor; w wyszukiwarce także SoundCloud).
 Kod pochodzi z modułu Muzyka w MD-Tools (skopiowany, MD-Tools nie zmieniono).
 
 ## Budowanie

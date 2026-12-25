@@ -108,6 +108,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private val YT_RED = Color(0xFFFF0000)
+private val SC_ORANGE = Color(0xFFFF5500)
 
 // ─────────────────────────────────────────────────────────────────────
 //  DANE: utwór i playlisty (lokalne, osobne na każdym telefonie)
@@ -246,7 +247,7 @@ object YtNp {
     private val urlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
     @Synchronized
-    private fun init() {
+    internal fun init() {
         if (inited) return
         NewPipe.init(NpDownloader(), Localization("pl", "PL"), ContentCountry("PL"))
         inited = true
@@ -298,15 +299,17 @@ object YtNp {
     /** Utwory playlisty (do 500, kolejne strony dociągane automatycznie). */
     fun playlistTracks(url: String): List<Track> {
         init()
-        val yt = ServiceList.YouTube
+        val sc = ScNp.isScUrl(url)
+        val yt = if (sc) ServiceList.SoundCloud else ServiceList.YouTube
+        fun conv(it: StreamInfoItem) = if (sc) ScNp.trackOf(it) else trackOf(it)
         val info = PlaylistInfo.getInfo(yt, url)
         val out = ArrayList<Track>()
-        info.relatedItems.forEach { trackOf(it)?.let { t -> out.add(t) } }
+        info.relatedItems.forEach { conv(it)?.let { t -> out.add(t) } }
         var page = info.nextPage
         var n = 0
         while (page != null && out.size < 500 && n < 10) {
             val pg = PlaylistInfo.getMoreItems(yt, url, page)
-            pg.items.forEach { trackOf(it)?.let { t -> out.add(t) } }
+            pg.items.forEach { conv(it)?.let { t -> out.add(t) } }
             page = pg.nextPage
             n++
         }
@@ -324,6 +327,7 @@ object YtNp {
 
     /** Adres strumienia audio (m4a, jeśli jest); adresy wygasają po kilku godzinach, więc trzymamy je krótko. */
     fun streamUrl(id: String): String {
+        if (ScNp.isSc(id)) return ScNp.streamUrl(id)
         urlCache[id]?.let { if (System.currentTimeMillis() - it.second < 2 * 3600_000L) return it.first }
         init()
         val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$id")
@@ -345,16 +349,20 @@ object YtNp {
     }
 }
 
+/** SoundCloud nadaje w HLS, a odtwarzacz musi to wiedzieć, zanim pozna prawdziwy adres. */
+fun streamMime(id: String): String? = if (ScNp.isSc(id)) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else null
+
 /** [auto] = utwór dołożony jako propozycja, a nie wybrany przez użytkownika. */
 fun Track.toMediaItem(auto: Boolean = false): MediaItem =
     MediaItem.Builder()
         .setMediaId(id)
         .setUri("ytm://$id")
+        .setMimeType(streamMime(id))
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
-                .setAlbumTitle("YouTube Music")
+                .setAlbumTitle(if (ScNp.isSc(id)) "SoundCloud" else "YouTube Music")
                 .setExtras(android.os.Bundle().apply { putLong("dur", durationSec); putBoolean("auto", auto) })
                 .also { if (thumb.startsWith("http")) it.setArtworkUri(Uri.parse(thumb)) }
                 .build()
@@ -399,6 +407,8 @@ fun YtMusicScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}) {
     var status by remember { mutableStateOf("Wpisz wykonawcę lub tytuł i wyszukaj.") }
     var searching by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(0) } // 0 = utwory, 1 = gotowe playlisty
+    var sc by remember { mutableStateOf(false) } // źródło wyszukiwarki: SoundCloud zamiast YT Music
+    var searchRun by remember { mutableStateOf(0) } // numer wyszukiwania; wynik starszego jest pomijany
     var plResults by remember { mutableStateOf<List<PlHit>>(emptyList()) }
     var openPl by remember { mutableStateOf<PlHit?>(null) }
     var plTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
@@ -463,7 +473,7 @@ fun YtMusicScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}) {
     }
 
     fun runSearch() {
-        if (query.isBlank() || searching) return
+        if (query.isBlank()) return
         val q = query.trim()
         // wklejony link do playlisty YouTube: otwieramy ją od razu
         val listId = Regex("[?&]list=([A-Za-z0-9_-]+)").find(q)?.groupValues?.get(1)
@@ -471,24 +481,34 @@ fun YtMusicScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}) {
             openPlaylist(PlHit("https://www.youtube.com/playlist?list=$listId", "Playlista z linku", "", 0, ""))
             return
         }
+        if (ScNp.isScUrl(q) && q.contains("/sets/")) {
+            openPlaylist(PlHit(q.substringBefore('?'), "Playlista z linku", "", 0, ""))
+            return
+        }
+        val run = ++searchRun
+        val fromSc = sc
+        val mode = searchMode
         scope.launch {
             searching = true
             status = "Szukam…"
             try {
-                if (searchMode == 1) {
-                    val r = withContext(Dispatchers.IO) { YtNp.searchPlaylists(q) }
+                if (mode == 1) {
+                    val r = withContext(Dispatchers.IO) { if (fromSc) ScNp.searchPlaylists(q) else YtNp.searchPlaylists(q) }
+                    if (run != searchRun) return@launch
                     plResults = r
                     status = if (r.isEmpty()) "Nic nie znaleziono." else ""
                 } else {
-                    val r = withContext(Dispatchers.IO) { YtNp.search(q) }
+                    val r = withContext(Dispatchers.IO) { if (fromSc) ScNp.search(q) else YtNp.search(q) }
+                    if (run != searchRun) return@launch
                     results = r
                     status = if (r.isEmpty()) "Nic nie znaleziono." else ""
                 }
             } catch (e: Exception) {
-                if (searchMode == 1) plResults = emptyList() else results = emptyList()
+                if (run != searchRun) return@launch
+                if (mode == 1) plResults = emptyList() else results = emptyList()
                 status = "Błąd wyszukiwania: " + (e.message ?: e.javaClass.simpleName)
             } finally {
-                searching = false
+                if (run == searchRun) searching = false
             }
         }
     }
@@ -769,6 +789,18 @@ fun YtMusicScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}) {
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         onSearch = { runSearch() }
                     )
+                    fun switchSource(toSc: Boolean) {
+                        if (sc == toSc) return
+                        sc = toSc
+                        searchRun++
+                        searching = false
+                        results = emptyList(); plResults = emptyList(); selected.clear(); status = ""
+                        runSearch()
+                    }
+                    Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        YtModeChip("YT Music", !sc) { switchSource(false) }
+                        YtModeChip("SoundCloud", sc, SC_ORANGE) { switchSource(true) }
+                    }
                     Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         YtModeChip("Utwory", searchMode == 0) { if (searchMode != 0) { searchMode = 0; selected.clear(); status = ""; if (query.isNotBlank() && results.isEmpty()) runSearch() } }
                         YtModeChip("Playlisty", searchMode == 1) { if (searchMode != 1) { searchMode = 1; selected.clear(); status = ""; if (query.isNotBlank() && plResults.isEmpty()) runSearch() } }
@@ -776,7 +808,7 @@ fun YtMusicScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}) {
                     if (searchMode == 1) {
                         if (status.isNotEmpty()) SubText(status, Modifier.padding(bottom = 6.dp))
                         if (plResults.isEmpty()) {
-                            if (status.isEmpty()) SubText("Wpisz nazwę (np. „disco polo hity”) albo wklej link do playlisty z YouTube.")
+                            if (status.isEmpty()) SubText("Wpisz nazwę (np. „disco polo hity”) albo wklej link do playlisty z YouTube lub SoundCloud.")
                             Spacer(Modifier.weight(1f))
                         } else {
                             LazyColumn(modifier = sheet.weight(1f)) {
@@ -1111,7 +1143,7 @@ fun TrackRow(
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onSurface)
                 val dur = if (t.durationSec > 0) "  ·  %d:%02d".format(t.durationSec / 60, t.durationSec % 60) else ""
-                Text(t.artist + dur, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (current) YT_RED else cs.onSurfaceVariant)
+                Text(t.artist + dur + (if (ScNp.isSc(t.id)) "  ·  SoundCloud" else ""), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (current) YT_RED else cs.onSurfaceVariant)
             }
             if (selectMode) Spacer(Modifier.width(12.dp)) else IconButton(onClick = onAction) {
                 Icon(actionIcon, contentDescription = actionDesc, tint = cs.onSurfaceVariant)
@@ -1144,14 +1176,14 @@ private fun YtTabChip(text: String, icon: androidx.compose.ui.graphics.vector.Im
 }
 
 @Composable
-private fun YtModeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun YtModeChip(text: String, selected: Boolean, tint: Color = YT_RED, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(50)
     Box(
         Modifier
             .clip(shape)
-            .background(if (selected) YT_RED.copy(alpha = 0.14f) else Color.Transparent)
-            .border(1.dp, if (selected) YT_RED else cs.outlineVariant, shape)
+            .background(if (selected) tint.copy(alpha = 0.14f) else Color.Transparent)
+            .border(1.dp, if (selected) tint else cs.outlineVariant, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
@@ -1159,7 +1191,7 @@ private fun YtModeChip(text: String, selected: Boolean, onClick: () -> Unit) {
             text,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) YT_RED else cs.onSurfaceVariant
+            color = if (selected) tint else cs.onSurfaceVariant
         )
     }
 }

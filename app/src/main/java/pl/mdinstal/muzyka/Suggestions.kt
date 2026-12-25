@@ -66,6 +66,12 @@ object Suggest {
     /** Utwory podobne do [id]. Najpierw miks muzyczny, w razie niepowodzenia zwykły miks YouTube. */
     fun related(id: String): List<Track> {
         cache[id]?.let { if (SystemClock.elapsedRealtime() - it.second < 30 * 60_000L) return it.first }
+        if (ScNp.isSc(id)) {
+            // sety bywają długie, więc tu granica jest wyższa niż przy YouTube
+            val l = ScNp.related(id).filter { it.id != id && it.durationSec in 45L..7200L }
+            if (l.isNotEmpty()) cache[id] = l to SystemClock.elapsedRealtime()
+            return l
+        }
         var error: Exception? = null
         for (prefix in listOf("RDAMVM", "RD")) {
             try {

@@ -110,6 +110,35 @@ import kotlin.coroutines.resume
 import org.json.JSONArray
 import java.net.URLEncoder
 
+/** Źródło danych odtwarzacza: zamienia ytm://<id> na prawdziwy adres i dokłada nagłówki stacjom, które ich wymagają. */
+internal fun musicDataSource(): androidx.media3.datasource.DataSource.Factory {
+    // Wiele stacji (m.in. OpenFM) przekierowuje https -> http lub odrzuca domyślny UA ExoPlayera
+    val http = DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
+        .setDefaultRequestProperties(mapOf("User-Agent" to YtNp.userAgentFor("")))
+        .setConnectTimeoutMs(15000)
+        .setReadTimeoutMs(15000)
+    // OpenFM sprawdza Referer/Origin – dokładamy je tylko dla hostów open.fm
+    return ResolvingDataSource.Factory(http) { spec ->
+        val host = spec.uri.host.orEmpty()
+        if (spec.uri.scheme == "ytm") {
+            val id = spec.uri.schemeSpecificPart.trimStart('/')
+            // Utwór z YT Music: adres strumienia wyciągamy dopiero przy odtwarzaniu (wygasa po kilku godzinach)
+            val real = try {
+                YtNp.streamUrl(id)
+            } catch (e: java.io.IOException) {
+                throw e
+            } catch (e: Exception) {
+                throw java.io.IOException((if (ScNp.isSc(id)) "SoundCloud: " else "YT Music: ") + (e.message ?: e.javaClass.simpleName), e)
+            }
+            spec.withUri(android.net.Uri.parse(real))
+                .withAdditionalHeaders(mapOf("User-Agent" to YtNp.userAgentFor(real)))
+        } else if (host.endsWith("open.fm") || host.endsWith("reconv.pl")) {
+            spec.withAdditionalHeaders(mapOf("Referer" to "https://open.fm/", "Origin" to "https://open.fm"))
+        } else spec
+    }
+}
+
 class RadioService : MediaSessionService() {
 
     private var session: MediaSession? = null
@@ -174,7 +203,7 @@ class RadioService : MediaSessionService() {
                             false // fokus audio zostaje przy głównym odtwarzaczu
                         )
                         .build()
-                    ex.setMediaItem(MediaItem.Builder().setUri("ytm://" + cur.mediaId).build())
+                    ex.setMediaItem(MediaItem.Builder().setUri("ytm://" + cur.mediaId).setMimeType(streamMime(cur.mediaId)).build())
                     ex.seekTo((dur - fade).coerceAtLeast(0L))
                     ex.volume = 1f
                     ex.playWhenReady = false
@@ -207,30 +236,7 @@ class RadioService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Wiele stacji (m.in. OpenFM) przekierowuje https -> http lub odrzuca domyślny UA ExoPlayera
-        val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(mapOf("User-Agent" to YtNp.userAgentFor("")))
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(15000)
-        // OpenFM sprawdza Referer/Origin – dokładamy je tylko dla hostów open.fm
-        val withHeaders = ResolvingDataSource.Factory(http) { spec ->
-            val host = spec.uri.host.orEmpty()
-            if (spec.uri.scheme == "ytm") {
-                // Utwór z YT Music: adres strumienia wyciągamy dopiero przy odtwarzaniu (wygasa po kilku godzinach)
-                val real = try {
-                    YtNp.streamUrl(spec.uri.schemeSpecificPart.trimStart('/'))
-                } catch (e: java.io.IOException) {
-                    throw e
-                } catch (e: Exception) {
-                    throw java.io.IOException("YT Music: " + (e.message ?: e.javaClass.simpleName), e)
-                }
-                spec.withUri(android.net.Uri.parse(real))
-                    .withAdditionalHeaders(mapOf("User-Agent" to YtNp.userAgentFor(real)))
-            } else if (host.endsWith("open.fm") || host.endsWith("reconv.pl")) {
-                spec.withAdditionalHeaders(mapOf("Referer" to "https://open.fm/", "Origin" to "https://open.fm"))
-            } else spec
-        }
+        val withHeaders = musicDataSource()
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(withHeaders))
             .setAudioAttributes(
