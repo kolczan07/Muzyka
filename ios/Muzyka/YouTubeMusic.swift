@@ -26,7 +26,7 @@ struct JSON {
         if let d = raw as? [String: Any] {
             var out: [JSON] = []
             if let v = d[key] { out.append(JSON(v)) }
-            for (k, v) in d where k != key { out += JSON(v).all(key) }
+            for v in d.values { out += JSON(v).all(key) }
             return out
         }
         return array.flatMap { $0.all(key) }
