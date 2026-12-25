@@ -33,6 +33,9 @@ final class PlayerEngine: NSObject, ObservableObject {
     @Published private(set) var repeatMode = RepeatMode.off
 
     private let store: Store
+    /// Skąd brać adres utworu i propozycje; testy podstawiają tu własne pliki.
+    private let resolve: (String) async throws -> URL
+    private let related: (String) async throws -> [Track]
     private var main = AVPlayer()
     private var tail: AVPlayer?
     private var tailStarted: Date?
@@ -62,8 +65,12 @@ final class PlayerEngine: NSObject, ObservableObject {
     var artist: String { station != nil ? "Radio" : current?.track.artist ?? "" }
     var artURL: String { station?.logo ?? current?.track.thumb ?? "" }
 
-    init(store: Store) {
+    init(store: Store,
+         resolve: @escaping (String) async throws -> URL = { try await YouTubeMusic.shared.streamURL($0) },
+         related: @escaping (String) async throws -> [Track] = { try await YouTubeMusic.shared.related($0) }) {
         self.store = store
+        self.resolve = resolve
+        self.related = related
         super.init()
         setUpRemoteCommands()
         let nc = NotificationCenter.default
@@ -274,7 +281,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         loadArtwork()
         Task {
             do {
-                let url = try await YouTubeMusic.shared.streamURL(item.track.id)
+                let url = try await resolve(item.track.id)
                 guard t == token else { return }
                 attach(AVPlayerItem(url: url), volume: 0)
             } catch {
@@ -397,7 +404,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         let nextId = queue[n].track.id
         if remaining < 25, prefetching != nextId {
             prefetching = nextId
-            Task { _ = try? await YouTubeMusic.shared.streamURL(nextId) }
+            Task { _ = try? await resolve(nextId) }
         }
         if remaining <= fade, tail == nil {
             // końcówka gra dalej w drugim odtwarzaczu, a główny od razu startuje z następnym utworem
@@ -484,7 +491,7 @@ final class PlayerEngine: NSObject, ObservableObject {
         suggestTries += 1
         suggesting = true
         Task {
-            let found = (try? await YouTubeMusic.shared.related(seed.track.id)) ?? []
+            let found = (try? await related(seed.track.id)) ?? []
             suggesting = false
             suggestAfter = Date().addingTimeInterval(Double(5 * suggestTries * suggestTries))
             // w międzyczasie użytkownik mógł zmienić kolejkę albo wyłączyć autoodtwarzanie

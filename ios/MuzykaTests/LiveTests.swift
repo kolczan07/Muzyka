@@ -31,6 +31,31 @@ final class LiveTests: XCTestCase {
         XCTAssertFalse(tracks.isEmpty)
     }
 
+    /// Mówi, dlaczego YouTube nie wydaje strumienia temu serwerowi.
+    func testPlayability() async throws {
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!)
+        let html = String(decoding: data, as: UTF8.self)
+        let range = html.range(of: #""playabilityStatus":\{.{0,220}"#, options: .regularExpression)
+        print("LIVE status: \(range.map { String(html[$0]) } ?? "brak pola, strona \(html.count) znaków")")
+    }
+
+    @MainActor
+    func testRadioPlayback() async throws {
+        let found = await RadioBrowser.search("", onlyPoland: true)
+        let stations = try XCTUnwrap(found)
+        let e = PlayerEngine.shared
+        var ok = 0
+        for s in stations.prefix(8) {
+            e.play(s)
+            for _ in 0..<24 where e.isLoading { try await Task.sleep(nanoseconds: 500_000_000) }
+            let plays = !e.isLoading && e.isPlaying && e.error.isEmpty
+            ok += plays ? 1 : 0
+            print("LIVE radio \(s.name): \(plays ? "gra" : "nie gra \(e.error)")")
+        }
+        e.stop()
+        XCTAssertGreaterThanOrEqual(ok, 5)
+    }
+
     @MainActor
     func testPlayback() async throws {
         let songs = try await YouTubeMusic.shared.search("Dżem Whisky")

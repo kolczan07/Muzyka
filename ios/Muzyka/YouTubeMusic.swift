@@ -226,7 +226,10 @@ actor YouTubeMusic {
         if let c = cachedURL(id) { return c }
         if let p = pending[id] { return try await p.value }
         let task = Task { () throws -> URL in
-            let streams = try await YouTube(videoID: id, methods: [.local]).streams
+            let streams: [YouTubeKit.Stream]
+            do { streams = try await YouTube(videoID: id, methods: [.local]).streams } catch let e as YouTubeKitError {
+                throw AppError(Self.describe(e))
+            }
             let audio = streams.filterAudioOnly().filter { $0.fileExtension == .m4a }.highestAudioBitrateStream()
             guard let best = audio ?? streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).lowestResolutionStream()
             else { throw AppError("Brak strumienia audio") }
@@ -238,6 +241,15 @@ actor YouTubeMusic {
         let url = try await task.value
         urls[id] = (url, Date())
         return url
+    }
+
+    private static func describe(_ e: YouTubeKitError) -> String {
+        switch e {
+        case .videoUnavailable, .videoPrivate, .membersOnly, .recordingUnavailable: return "Ten utwór jest niedostępny"
+        case .videoRegionBlocked: return "Ten utwór jest zablokowany w Twoim kraju"
+        case .videoAgeRestricted: return "Ten utwór wymaga potwierdzenia wieku"
+        default: return "YouTube nie wydał adresu utworu (\(e.rawValue))"
+        }
     }
 
     func cachedURL(_ id: String) -> URL? {

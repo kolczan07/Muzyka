@@ -34,7 +34,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project Muzyka.xcodeproj -scheme Muzyka -destination "id=$SIM" -derivedDataPath build/dd \
-            -only-testing:MuzykaTests/ParserTests CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*Muzyka/|Test Case|\*\*|failed"
+            -only-testing:MuzykaTests/ParserTests -only-testing:MuzykaTests/PlayerTests CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*Muzyka/|Test Case|\*\*|failed"
       - name: Live tests (informacyjnie)
         continue-on-error: true
         run: |
@@ -51,6 +51,13 @@ jobs:
             xcrun simctl launch "$SIM" pl.mdinstal.muzyka -screen $s
             sleep 6
             xcrun simctl io "$SIM" screenshot --type=jpeg build/shots/$s.jpg
+          done
+      - name: Shots to log (tymczasowo)
+        continue-on-error: true
+        run: |
+          for f in build/shots/*.jpg; do
+            sips -Z 1100 -s formatOptions 45 "$f" --out /tmp/s.jpg >/dev/null
+            echo "SHOT $(basename "$f" .jpg) $(base64 -i /tmp/s.jpg | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v4
         if: always()
