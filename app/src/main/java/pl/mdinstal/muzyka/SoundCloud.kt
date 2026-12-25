@@ -37,8 +37,18 @@ object ScNp {
     fun search(query: String): List<Track> {
         YtNp.init()
         val s = ServiceList.SoundCloud
-        val info = SearchInfo.getInfo(s, s.searchQHFactory.fromQuery(query, listOf("tracks"), ""))
-        return info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { trackOf(it) }.distinctBy { it.id }
+        val qh = s.searchQHFactory.fromQuery(query, listOf("tracks"), "")
+        val info = SearchInfo.getInfo(s, qh)
+        val out = ArrayList(info.relatedItems)
+        var page = info.nextPage
+        // jedna strona to tylko 10 wyników
+        for (i in 0 until 2) {
+            if (!org.schabi.newpipe.extractor.Page.isValid(page)) break
+            val more = try { SearchInfo.getMoreItems(s, qh, page) } catch (e: Exception) { break }
+            out.addAll(more.items)
+            page = more.nextPage
+        }
+        return out.filterIsInstance<StreamInfoItem>().mapNotNull { trackOf(it) }.distinctBy { it.id }
     }
 
     fun searchPlaylists(query: String): List<PlHit> {
@@ -67,7 +77,7 @@ object ScNp {
         val best = ex.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.HLS && (it.format == MediaFormat.M4A || it.format == MediaFormat.MP3) }
             .maxByOrNull { it.averageBitrate }
-            ?: throw IOException("Ten utwór nie jest dostępny za darmo")
+            ?: throw IOException("SoundCloud nie udostępnia tego utworu poza swoją aplikacją")
         urlCache[id] = best.content to System.currentTimeMillis()
         return best.content
     }

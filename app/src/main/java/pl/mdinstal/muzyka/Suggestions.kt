@@ -107,10 +107,10 @@ class AutoPlay(private val ctx: Context, private val player: ExoPlayer, private 
 
     fun playbackOk() { skipped = 0 }
 
-    /** Propozycja, której nie da się odtworzyć, nie może zatrzymać muzyki (max 3 pod rząd). */
+    /** Propozycja albo zablokowany utwór z SoundCloud nie może zatrzymać muzyki (max 3 pod rząd). */
     fun skipBroken() {
         val cur = player.currentMediaItem ?: return
-        if (!cur.isAuto || !player.hasNextMediaItem() || skipped >= 3) return
+        if (!(cur.isAuto || ScNp.isSc(cur.mediaId)) || !player.hasNextMediaItem() || skipped >= 3) return
         skipped++
         player.seekToNextMediaItem()
         player.prepare()

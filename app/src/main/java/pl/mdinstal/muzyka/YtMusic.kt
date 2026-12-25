@@ -307,8 +307,14 @@ object YtNp {
         info.relatedItems.forEach { conv(it)?.let { t -> out.add(t) } }
         var page = info.nextPage
         var n = 0
-        while (page != null && out.size < 500 && n < 10) {
-            val pg = PlaylistInfo.getMoreItems(yt, url, page)
+        // SoundCloud oddaje po 15 utworów, a listę kończy pustą stroną
+        while (org.schabi.newpipe.extractor.Page.isValid(page) && out.size < 500 && n < (if (sc) 40 else 10)) {
+            val pg = try {
+                PlaylistInfo.getMoreItems(yt, url, page)
+            } catch (e: Exception) {
+                if (out.isEmpty()) throw e
+                break // lepsza część playlisty niż błąd
+            }
             pg.items.forEach { conv(it)?.let { t -> out.add(t) } }
             page = pg.nextPage
             n++
