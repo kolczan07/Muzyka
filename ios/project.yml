@@ -49,6 +49,8 @@ targets:
     sources: [MuzykaTests]
     dependencies:
       - target: Muzyka
+      - package: YouTubeKit
+        link: false
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import Muzyka
+@testable import YouTubeKit
 
 /// Prawdziwe zapytania do YouTube i bazy stacji. Osobny krok w Actions, bo serwery GitHuba bywają blokowane.
 final class LiveTests: XCTestCase {
@@ -31,12 +32,26 @@ final class LiveTests: XCTestCase {
         XCTAssertFalse(tracks.isEmpty)
     }
 
-    /// Mówi, dlaczego YouTube nie wydaje strumienia temu serwerowi.
-    func testPlayability() async throws {
-        let (data, _) = try await URLSession.shared.data(from: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!)
-        let html = String(decoding: data, as: UTF8.self)
-        let range = html.range(of: #""playabilityStatus":\{.{0,220}"#, options: .regularExpression)
-        print("LIVE status: \(range.map { String(html[$0]) } ?? "brak pola, strona \(html.count) znaków")")
+    /// Które utwory dostają strumień i co YouTube odpowiada poszczególnym klientom.
+    func testStreams() async throws {
+        let found = try await YouTubeMusic.shared.search("Dżem Whisky")
+        var ok = 0
+        let ids = ["dQw4w9WgXcQ", "9bZkp7q19f0"] + found.prefix(3).map(\.id)
+        for id in ids {
+            do {
+                let streams = try await YouTube(videoID: id, methods: [.local]).streams
+                let audio = streams.filterAudioOnly().filter { $0.fileExtension == .m4a }.count
+                print("LIVE \(id): strumieni \(streams.count), audio m4a \(audio)")
+                ok += 1
+            } catch {
+                print("LIVE \(id): \(error)")
+                let infos = (try? await YouTube(videoID: id, methods: [.local]).videoInfos) ?? []
+                for v in infos {
+                    print("LIVE   \(v.playabilityStatus?.status ?? "-"): \(v.playabilityStatus?.reason ?? "-"), dane: \(v.streamingData != nil)")
+                }
+            }
+        }
+        XCTAssertEqual(ok, ids.count)
     }
 
     @MainActor
