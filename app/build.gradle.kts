@@ -78,7 +78,7 @@ dependencies {
     implementation("androidx.media3:media3-session:1.3.1")
 
     // YouTube Music: wyszukiwanie i strumienie audio bez reklam (ta sama biblioteka co w NewPipe)
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.2")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
