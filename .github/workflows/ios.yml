@@ -52,13 +52,6 @@ jobs:
             sleep 6
             xcrun simctl io "$SIM" screenshot --type=jpeg build/shots/$s.jpg
           done
-      - name: Shots to log (tymczasowo)
-        continue-on-error: true
-        run: |
-          for f in build/shots/*.jpg; do
-            sips -Z 1100 -s formatOptions 45 "$f" --out /tmp/s.jpg >/dev/null
-            echo "SHOT $(basename "$f" .jpg) $(base64 -i /tmp/s.jpg | tr -d '\n')"
-          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
